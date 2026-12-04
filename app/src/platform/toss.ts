@@ -60,3 +60,48 @@ export async function copyText(text: string): Promise<void> {
   }
   await navigator.clipboard.writeText(text);
 }
+
+/** 핵심 지표용 이벤트. 이름만 보낸다(입력값·위치·사진 정보는 넣지 않음). */
+export type AppEvent = 'result_view' | 'stations_submitted' | 'result_shared';
+
+/** 토스 밖이거나 실패해도 앱 동작에 영향을 주지 않는다. */
+export async function logEvent(name: AppEvent): Promise<void> {
+  if (!isInToss()) return;
+  try {
+    const { Analytics } = await sdk();
+    await Analytics.log({ log_name: name, log_type: 'event', params: {} });
+  } catch {
+    // 통계 실패는 사용자에게 알리지 않는다
+  }
+}
+
+/** 화면 이벤트(home_screen, result_screen …). 2026-11-02 출시본의 이름과 같게 둔다. 경로의 첫 칸만 쓰고 쿼리는 보내지 않는다. */
+export async function logScreen(pathname: string): Promise<void> {
+  if (!isInToss()) return;
+  try {
+    const { Analytics } = await sdk();
+    await Analytics.log({ log_name: screenName(pathname), log_type: 'screen', params: {} });
+  } catch {
+    // 통계 실패는 사용자에게 알리지 않는다
+  }
+}
+
+export function screenName(pathname: string): string {
+  return `${pathname.split('/')[1] || 'home'}_screen`;
+}
+
+/** 리뷰 요청 창(설치된 SDK 타입: Review.request, isSupported 확인 필요). 토스 밖·미지원 버전이면 false */
+export async function reviewSupported(): Promise<boolean> {
+  if (!isInToss()) return false;
+  try {
+    const { Review } = await sdk();
+    return Review.request.isSupported();
+  } catch {
+    return false;
+  }
+}
+
+export async function requestReview(): Promise<void> {
+  const { Review } = await sdk();
+  await Review.request();
+}

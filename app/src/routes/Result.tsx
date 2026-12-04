@@ -7,6 +7,7 @@ import { MAX_PARTICIPANTS } from '../engine';
 import { encodePayload } from '../features/share/codec';
 import { useResult, withCandidate } from '../features/results/useResult';
 import { minutes, participantName } from '../lib/format';
+import { logEvent } from '../platform/toss';
 import { draftFromPayload, useApp } from '../state/AppState';
 
 export function Result() {
@@ -21,7 +22,9 @@ export function Result() {
     if (!r || !top || saved.current) return;
     saved.current = true;
     saveHistory(r.payload, graph.raw.stations[top.stationIdx].id);
-  }, [r, top, saveHistory]);
+    void logEvent('result_view');
+    if ((location.state as { save?: boolean } | null)?.save === true) void logEvent('stations_submitted');
+  }, [r, top, saveHistory, location.state]);
 
   if (!r) return <Navigate to="/" replace />;
 

@@ -4,8 +4,10 @@ import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/ui';
 import { stationName } from '../data/graph';
 import { useResult } from '../features/results/useResult';
-import { copyText, createResultLink, shareMessage } from '../platform/toss';
+import { fairnessLine, resultMessage } from '../features/share/message';
+import { copyText, createResultLink, logEvent, shareMessage } from '../platform/toss';
 import { useApp } from '../state/AppState';
+import { maybeRequestReview } from '../storage/review';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
 // 공유 미리보기 이미지는 https로 호스팅해야 한다(Phase 3: GitHub Pages). 정해지기 전에는 넘기지 않는다 → 토스가 앱 이미지·이름을 자동 표시.
@@ -28,13 +30,18 @@ export function ShareScreen() {
   }, [query]);
 
   if (!r || !r.selected) return <Navigate to="/" replace />;
-  const message = `사잇 - 우리 사이를 잇다\n우리 모두 비슷하게 걸리는 역을 찾았어요. 확인해 볼래요?\n\n추천 역: ${stationName(r.selected.stationIdx)}\n${link ?? ''}`;
+  const message = resultMessage({ ...r.selected, starts: r.starts.map(stationName), station: stationName(r.selected.stationIdx) }, link ?? '');
 
   const onShare = async () => {
     if (!link) return;
     try {
       const how = await shareMessage(message);
-      if (how === 'copied') toast('공유 문구를 복사했어요');
+      if (how === 'copied') {
+        toast('공유 문구를 복사했어요');
+        return;
+      }
+      void logEvent('result_shared');
+      void maybeRequestReview();
     } catch {
       toast('공유하지 못했어요. 링크 복사를 이용해 주세요.');
     }
@@ -59,7 +66,7 @@ export function ShareScreen() {
         <div className="share-preview__body">
           <p className="share-preview__app">사잇</p>
           <p className="share-preview__tag">우리 사이를 잇다</p>
-          <p className="sub">우리 모두 비슷하게 걸리는 역을 찾았어요. 확인해 볼래요?</p>
+          <p className="sub">{stationName(r.selected.stationIdx)} · {fairnessLine(r.selected)}</p>
         </div>
       </section>
 
