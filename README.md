@@ -32,6 +32,7 @@
 | 앱인토스 콘솔 등록·검토·출시 | ✅ 출시됨(2026-10-30 16:37) | 노출 '출시' 단계. `docs/STORE_LISTING.md`, `docs/RELEASE_CHECKLIST.md` |
 | 번들 분할(앱·그래프·라이브러리) | 구현 | 가장 큰 파일 378 KB |
 | 인앱 광고(Phase 4) / 공유 세션(Phase 5) / 막차·배차·급행(Phase 6) | ❌ 미착수 | |
+| MCP 서버(역 이름 찾기·중간역 추천) | 자동 테스트 통과 | 로컬 Workers 환경에서 MCP Inspector 확인. **미배포**, PlayMCP 미등록, 실제 CPU 시간 미측정 — D-046 |
 
 ## 실행
 요구: Node.js 24+
@@ -99,6 +100,27 @@ python scripts/build-app-icons.py
 - 서비스 키는 `.env`(git 제외)와 GitHub Secrets `TAGO_SERVICE_KEY`에만 있다(D-037).
 - 결정과 근거는 `docs/DECISIONS.md`(D-001~D-042).
 
+## MCP 서버 (`mcp/`, 미배포)
+AI 비서가 사잇의 계산을 불러 쓰는 작은 서버(Cloudflare Workers, D-046). 카카오 PlayMCP 등록을 염두에 뒀다. 미니앱 빌드·번들·잠금 파일과 분리돼 있고, 계산·역 자료·검색은 `app/src` 코드를 그대로 불러 쓴다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `find_station` | 역 이름 찾기(노선·역 ID 포함) |
+| `recommend_middle_station` | 출발역 2~6개로 중간역 최대 5곳. 같은 이름(신촌·양평)이나 비슷한 이름은 계산하지 않고 되묻는다 |
+
+```bash
+npm ci                 # 저장소 루트(비교 테스트가 앱의 react를 쓴다)
+cd mcp && npm ci
+npm run typecheck && npm test && npm run build   # build = 배포 없는 빌드(dry-run)
+npm run dev            # http://127.0.0.1:8799/mcp
+npx @modelcontextprotocol/inspector --cli http://127.0.0.1:8799/mcp --transport http --method tools/list
+```
+
+- **개인정보**: 저장소 없음. 기록은 `{"tool", "ok"}` 한 줄뿐이고 출발역·결과·IP는 남기지 않는다. 걸린 시간은 Cloudflare 대시보드의 CPU 시간으로 본다(Workers 안에서는 계산 중 시계가 멈춰 코드로 잴 수 없음).
+- **제한**: 요청 16KB, 이름 40자, 전체 합계 1분 60회(Cloudflare 지역별 근사값). 막힌 요청도 무료 하루 10만 건에는 들어가고, 이 한도는 **같은 계정의 다른 Worker와 함께 쓴다**. 넘으면 과금 없이 오류(1027)가 난다.
+- **배포**: 소유자 승인 뒤 `cd mcp && npx wrangler deploy`. 되돌리기 `npx wrangler delete`(저장 자료가 없어 잃는 것 없음).
+- **그만둘 기준**: 공개한다면 30일 뒤 호출 수가 100회 미만이면 더 만들지 않는다.
+
 ## 프로젝트 구조
 ```
 saeit/
@@ -110,6 +132,7 @@ saeit/
 ├─ data-build/            src/{fetch-raw,csv,sources/*,tago/*,normalize-station,estimate,validate,report,build-graph,accuracy}.ts
 │                         raw/(공공데이터 원본) · derived/(시간표 산출 결과) · fixtures/ · station-ids.json · tests/
 ├─ app/                   apps-in-toss.config.ts · index.html · public/brand/ · src/{engine,data,features,platform,storage,state,components,routes,styles,legal,lib} · tests/
+├─ mcp/                   MCP 서버(독립 패키지) — src/{index,tools,stations}.ts · tests/ · wrangler.jsonc
 ├─ scripts/               build-app-icons.py · generate-oss-licenses.mjs · bundle-size.mjs · store-screenshots.mjs
 └─ .github/workflows/     ci.yml(typecheck·test·build) · data-build.yml(수동, refresh_tago 선택, PR 생성)
 ```
@@ -277,3 +300,11 @@ saeit/
 - `npm run typecheck` 통과, `npm test` → data-build 25개 + app **37개 테스트 통과**, `npm run build:ait --workspace app` → `saeit.ait` 생성
 - 상태: 구현 · 자동 테스트 통과 · 브라우저 확인(PC 크롬 360px, 가로 넘침·콘솔 오류 없음). **미확인**: 토스앱 실기기(공유 창, 받은 링크로 앱 열기)
 - 사용자가 할 일: 번들을 콘솔에 올려 휴대폰 QR로 확인한 뒤 검토 요청 여부 결정. 업로드·검토 요청은 하지 않음
+
+### 2026-12-22 — MCP 서버 (미배포)
+- `mcp/`에 도구 2개짜리 MCP 서버 추가(D-046). 앱 코드는 바꾸지 않음
+- 비교 테스트: 앱 결과 화면의 `useResult`를 실제로 돌려 출발역 43가지 × 옵션 4가지에서 역·최대·평균·사람별 시간·환승이 같은지 확인. 옵션 하나를 일부러 틀리면 실패하는 것도 확인
+- MCP Inspector 2.20.0(로컬 Workers): 정상, 없는 역, 같은 이름의 역, 역 1개, 역 7개 확인. 1분 60회를 넘으면 429, 기록에 역 이름 없음
+- 실행 환경에서만 드러난 오류 수정: Workers 진입 파일이 숫자 상수를 내보내면 시작하지 못함
+- `npm run typecheck`·`npm run build` 통과, `npm test` → data-build 25개 + app 37개, `mcp` 26개 통과
+- **미확인**: 실제 배포 환경의 CPU 시간(무료 한도 10ms), PlayMCP 등록 화면, 지도 앱 대비 정확도(기존 정확도 게이트 입력 대기)

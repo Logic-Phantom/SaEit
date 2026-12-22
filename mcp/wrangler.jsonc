@@ -1,0 +1,14 @@
+// 사잇 MCP 서버(D-046). 미니앱 빌드·배포와 따로 움직인다. 비밀 값·저장소(KV·D1)·예약 실행 없음.
+// 배포는 소유자 승인 뒤에만: npx wrangler deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "saeit-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // 요청 주소·헤더(IP 포함)가 남는 자동 호출 기록은 끄고, 코드가 남기는 한 줄(도구 이름·성공 여부)만 저장한다
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // 전체 합계로 센다(PlayMCP는 카카오 서버가 대신 부를 것으로 보여 IP로 나누는 의미가 적다). Cloudflare 지역별·근사값
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "8799", "simple": { "limit": 60, "period": 60 } }]
+}
