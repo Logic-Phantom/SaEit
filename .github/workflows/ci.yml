@@ -28,3 +28,24 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           node scripts/bundle-size.mjs >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp/package-lock.json
+      - run: npm ci # 비교 테스트가 앱의 react를 쓴다
+      - run: npm ci
+        working-directory: mcp
+      - run: npm run typecheck
+        working-directory: mcp
+      - run: npm test
+        working-directory: mcp
+      - run: npm run build # 배포 없는 빌드(dry-run)
+        working-directory: mcp
