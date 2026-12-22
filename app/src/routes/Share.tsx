@@ -5,9 +5,9 @@ import { PageHeader } from '../components/ui';
 import { stationName } from '../data/graph';
 import { useResult } from '../features/results/useResult';
 import { fairnessLine, resultMessage } from '../features/share/message';
-import { copyText, createResultLink, logEvent, shareMessage } from '../platform/toss';
+import { SHARE_NOTICE, useShareResult } from '../features/share/useShareResult';
+import { copyText, createResultLink } from '../platform/toss';
 import { useApp } from '../state/AppState';
-import { maybeRequestReview } from '../storage/review';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
 // 공유 미리보기 이미지는 https로 호스팅해야 한다(Phase 3: GitHub Pages). 정해지기 전에는 넘기지 않는다 → 토스가 앱 이미지·이름을 자동 표시.
@@ -16,6 +16,7 @@ const OG_IMAGE_URL: string | undefined = undefined;
 export function ShareScreen() {
   const r = useResult();
   const { toast } = useApp();
+  const { share, busy } = useShareResult();
   const [link, setLink] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const query = r?.query;
@@ -30,22 +31,9 @@ export function ShareScreen() {
   }, [query]);
 
   if (!r || !r.selected) return <Navigate to="/" replace />;
-  const message = resultMessage({ ...r.selected, starts: r.starts.map(stationName), station: stationName(r.selected.stationIdx) }, link ?? '');
+  const selected = r.selected;
+  const message = (l: string) => resultMessage({ ...selected, starts: r.starts.map(stationName), station: stationName(selected.stationIdx) }, l);
 
-  const onShare = async () => {
-    if (!link) return;
-    try {
-      const how = await shareMessage(message);
-      if (how === 'copied') {
-        toast('공유 문구를 복사했어요');
-        return;
-      }
-      void logEvent('result_shared');
-      void maybeRequestReview();
-    } catch {
-      toast('공유하지 못했어요. 링크 복사를 이용해 주세요.');
-    }
-  };
   const onCopy = async () => {
     if (!link) return;
     try {
@@ -77,11 +65,11 @@ export function ShareScreen() {
 
       <p className="notice" style={{ marginTop: 'var(--space-4)' }}>
         <Icon name="shield" size={16} />
-        <span>링크에는 모두의 출발역과 닉네임이 담겨요. 링크를 받은 사람은 누구나 볼 수 있으니 믿을 수 있는 사람에게만 보내 주세요.</span>
+        <span>{SHARE_NOTICE}</span>
       </p>
 
       <div className="stack" style={{ marginTop: 'var(--space-6)' }}>
-        <button type="button" className="btn btn--primary btn--block" onClick={onShare} disabled={!link}><Icon name="share" size={18} /> 공유하기</button>
+        <button type="button" className="btn btn--primary btn--block" onClick={() => link && void share(r.query, message, link)} disabled={!link || busy}><Icon name="share" size={18} /> 공유하기</button>
         <button type="button" className="btn btn--secondary btn--block" onClick={onCopy} disabled={!link}><Icon name="link" size={18} /> 링크 복사</button>
       </div>
     </main>

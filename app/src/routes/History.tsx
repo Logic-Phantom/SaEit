@@ -30,7 +30,7 @@ export function History() {
             const idx = graph.stationById.get(h.topStationId)!;
             return (
               <li key={h.query}>
-                <button type="button" className="card person" onClick={() => navigate(`/result?${h.query}`)}>
+                <button type="button" className="card person" onClick={() => navigate(`/result?${h.query}`, { state: { mine: true } })}>
                   <Avatar index={i} />
                   <span className="person__body">
                     <span className="person__name">{graph.raw.stations[idx].name} <StationLines stationIdx={idx} /></span>

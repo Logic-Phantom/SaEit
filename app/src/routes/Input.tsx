@@ -9,7 +9,7 @@ import { newDraft, payloadFromDraft, useApp } from '../state/AppState';
 
 export function Input() {
   const navigate = useNavigate();
-  const { draft, setDraft, addRow } = useApp();
+  const { draft, setDraft, addRow, myStation, rememberStation } = useApp();
   const [confirmReset, setConfirmReset] = useState(false);
   const rows = draft.participants;
 
@@ -27,10 +27,12 @@ export function Input() {
 
   const submit = () => {
     if (reason) return;
+    const mine = rows.find((r) => r.mine)?.stationId;
+    if (mine) rememberStation(mine);
     navigate(`/result?${encodePayload(payloadFromDraft(draft))}`, { state: { save: true } });
   };
 
-  const dirty = rows.some((r) => r.stationId || r.nickname);
+  const dirty = rows.length !== MIN_PARTICIPANTS || rows.some((r) => (r.stationId && !(r.mine && r.stationId === myStation.id)) || r.nickname);
   return (
     <main className="page page--with-cta">
       <PageHeader
@@ -55,7 +57,7 @@ export function Input() {
                   className="participant__nick"
                   value={r.nickname}
                   maxLength={NICKNAME_MAX + 2}
-                  placeholder={`참가자 ${i + 1} (닉네임 선택)`}
+                  placeholder={r.mine ? '나 (닉네임 선택)' : `참가자 ${i + 1} (닉네임 선택)`}
                   onChange={(e) => update(r.key, { nickname: e.target.value })}
                   autoComplete="off"
                 />
@@ -85,6 +87,10 @@ export function Input() {
           </li>
         )}
       </ul>
+
+      {myStation.on && rows.some((r) => r.mine) && (
+        <p className="foot-note">내 출발역은 이 기기에만 기억해 다음에 자동으로 채워요. 설정에서 끌 수 있어요.</p>
+      )}
 
       <h2 className="section-title">추천 기준</h2>
       <div className="card">
@@ -119,7 +125,7 @@ export function Input() {
           confirmLabel="새로 시작"
           danger
           onCancel={() => setConfirmReset(false)}
-          onConfirm={() => { setDraft(() => newDraft()); setConfirmReset(false); }}
+          onConfirm={() => { setDraft(() => newDraft(myStation.id)); setConfirmReset(false); }}
         />
       )}
     </main>
