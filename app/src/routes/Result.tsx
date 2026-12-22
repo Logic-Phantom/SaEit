@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { DemoNotice, Disclaimer, EstimatedChip, PageHeader, StationLines } from '../components/ui';
-import { graph } from '../data/graph';
+import { graph, stationName } from '../data/graph';
 import { MAX_PARTICIPANTS } from '../engine';
 import { encodePayload } from '../features/share/codec';
+import { resultMessage } from '../features/share/message';
+import { SHARE_NOTICE, useShareResult } from '../features/share/useShareResult';
 import { useResult, withCandidate } from '../features/results/useResult';
 import { minutes, participantName } from '../lib/format';
 import { logEvent } from '../platform/toss';
@@ -14,7 +16,8 @@ export function Result() {
   const r = useResult();
   const navigate = useNavigate();
   const location = useLocation();
-  const { saveHistory, setDraft } = useApp();
+  const { saveHistory, setDraft, myStation } = useApp();
+  const { share, busy } = useShareResult();
   const saved = useRef(false);
   const top = r?.results[0];
 
@@ -28,7 +31,11 @@ export function Result() {
 
   if (!r) return <Navigate to="/" replace />;
 
-  const fromInput = (location.state as { save?: boolean } | null)?.save === true;
+  const from = location.state as { save?: boolean; mine?: boolean } | null;
+  const fromInput = from?.save === true;
+  // 링크로 들어온 사람: 직접 입력한 것도, 내 기록에서 연 것도 아닌 경우
+  const received = !fromInput && from?.mine !== true;
+  const canAdd = !fromInput && r.payload.s.length < MAX_PARTICIPANTS;
 
   if (!top) {
     return (
@@ -50,9 +57,14 @@ export function Result() {
 
   const st = graph.raw.stations[top.stationIdx];
   const addMe = () => {
-    setDraft(() => draftFromPayload(r.payload, true));
+    const draft = draftFromPayload(r.payload, true, myStation.id);
+    setDraft(() => draft);
     navigate('/input');
+    // 기억해 둔 역이 없으면 바로 역 고르기로 간다(고르면 입력 화면으로 돌아온다)
+    if (!myStation.id) navigate(`/search/${draft.participants[draft.participants.length - 1].key}`);
   };
+  const onShare = () =>
+    share(r.query, (link) => resultMessage({ ...top, starts: r.starts.map(stationName), station: st.name }, link));
 
   return (
     <main className="page result">
@@ -89,15 +101,25 @@ export function Result() {
       </section>
 
       <div className="stack" style={{ marginTop: 'var(--space-5)' }}>
-        <button type="button" className="btn btn--primary btn--block" onClick={() => navigate(`/detail?${withCandidate(r.query, top.stationIdx)}`)}>
-          상세 경로 보기 <Icon name="arrowRight" size={18} />
+        {received && canAdd && (
+          <button type="button" className="btn btn--primary btn--block" onClick={addMe}>
+            <Icon name="plus" size={18} /> 나도 출발역 추가하기
+          </button>
+        )}
+        <button type="button" className={`btn btn--block ${received && canAdd ? 'btn--secondary' : 'btn--primary'}`} onClick={() => void onShare()} disabled={busy}>
+          <Icon name="share" size={18} /> {busy ? '공유 준비 중…' : '친구에게 공유하기'}
         </button>
+        <p className="notice">
+          <Icon name="shield" size={16} />
+          <span>{SHARE_NOTICE}</span>
+        </p>
         <div className="btn-row">
-          <button type="button" className="btn btn--secondary" onClick={() => navigate(`/share?${withCandidate(r.query, top.stationIdx)}`)}>공유하기</button>
+          <button type="button" className="btn btn--secondary" onClick={() => navigate(`/detail?${withCandidate(r.query, top.stationIdx)}`)}>상세 경로 보기</button>
           <button type="button" className="btn btn--secondary" onClick={() => navigate(`/candidates?${r.query}`)} disabled={r.results.length < 2}>다른 후보 보기</button>
         </div>
-        {!fromInput && r.payload.s.length < MAX_PARTICIPANTS && (
-          <button type="button" className="btn btn--ghost" onClick={addMe}><Icon name="plus" size={18} /> 나도 추가해서 다시 찾기</button>
+        <button type="button" className="btn btn--ghost" onClick={() => navigate(`/share?${withCandidate(r.query, top.stationIdx)}`)}><Icon name="link" size={18} /> 링크만 복사하기</button>
+        {canAdd && !received && (
+          <button type="button" className="btn btn--ghost" onClick={addMe}><Icon name="plus" size={18} /> 한 명 추가해서 다시 찾기</button>
         )}
       </div>
 

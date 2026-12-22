@@ -37,7 +37,7 @@ export function Home() {
               const idx = graph.stationById.get(h.topStationId)!;
               return (
                 <li key={h.query}>
-                  <button type="button" className="list-row" onClick={() => navigate(`/result?${h.query}`)}>
+                  <button type="button" className="list-row" onClick={() => navigate(`/result?${h.query}`, { state: { mine: true } })}>
                     <span className="list-row__body">
                       <span className="list-row__title">{graph.raw.stations[idx].name} <StationLines stationIdx={idx} /></span>
                       <span className="list-row__meta" style={{ display: 'block' }}>{shortDate(h.at)} · {h.count}명</span>

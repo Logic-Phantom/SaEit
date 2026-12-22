@@ -4,18 +4,21 @@ import { MAX_PARTICIPANTS } from '../engine';
 import { decodePayload, encodePayload, type SharePayload } from '../features/share/codec';
 import { validStationIds } from '../data/graph';
 import { store } from '../storage/kv';
+import { loadMyStation, saveMyStation, type MyStation } from '../storage/my-station';
 import { addHistory, addRecentStation, clearHistory, loadHistory, loadRecentStations, type HistoryEntry } from '../storage/records';
 
-export interface DraftParticipant { key: number; nickname: string; stationId: string | null; }
+/** mine: 이 기기를 쓰는 사람의 줄(내 출발역 자동 채움 대상) */
+export interface DraftParticipant { key: number; nickname: string; stationId: string | null; mine?: boolean; }
 export interface Draft { participants: DraftParticipant[]; allStations: boolean; preferFewerTransfers: boolean; }
 
 let keySeq = 1;
 const emptyRow = (): DraftParticipant => ({ key: keySeq++, nickname: '', stationId: null });
-export const newDraft = (): Draft => ({ participants: [emptyRow(), emptyRow()], allStations: false, preferFewerTransfers: false });
+const myRow = (stationId: string | null): DraftParticipant => ({ ...emptyRow(), stationId, mine: true });
+export const newDraft = (myStationId: string | null = null): Draft => ({ participants: [myRow(myStationId), emptyRow()], allStations: false, preferFewerTransfers: false });
 
-export function draftFromPayload(p: SharePayload, addOne: boolean): Draft {
+export function draftFromPayload(p: SharePayload, addOne: boolean, myStationId: string | null = null): Draft {
   const participants: DraftParticipant[] = p.s.map((id, i) => ({ key: keySeq++, nickname: p.n?.[i] ?? '', stationId: id }));
-  if (addOne && participants.length < MAX_PARTICIPANTS) participants.push(emptyRow());
+  if (addOne && participants.length < MAX_PARTICIPANTS) participants.push(myRow(myStationId));
   return { participants, allStations: p.m === 'all', preferFewerTransfers: !!p.t };
 }
 
@@ -33,21 +36,30 @@ interface AppState {
   removeAllHistory: () => Promise<void>;
   recentStations: string[];
   pushRecentStation: (id: string) => void;
+  myStation: MyStation;
+  /** 끄면 기억한 역도 지운다 */
+  setRememberStation: (on: boolean) => void;
+  rememberStation: (id: string) => void;
   toast: (msg: string) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [draft, setDraftState] = useState<Draft>(newDraft);
+  const [draft, setDraftState] = useState<Draft>(() => newDraft());
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [recentStations, setRecent] = useState<string[]>([]);
+  const [myStation, setMyStation] = useState<MyStation>({ on: true, id: null });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     // 저장값도 신뢰하지 않는다: 지금 그래프에 없는 역·깨진 쿼리는 버린다
     loadHistory(store).then((h) => setHistory(h.filter((e) => decodePayload(e.query, validStationIds))));
     loadRecentStations(store).then((r) => setRecent(r.filter((id) => validStationIds.has(id))));
+    loadMyStation(store, validStationIds).then((m) => {
+      setMyStation(m);
+      if (m.id) setDraftState((d) => ({ ...d, participants: d.participants.map((p) => (p.mine && !p.stationId ? { ...p, stationId: m.id } : p)) }));
+    });
   }, []);
 
   useEffect(() => {
@@ -69,9 +81,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     addRecentStation(store, id).then(setRecent);
   }, []);
 
+  const setRememberStation = useCallback((on: boolean) => {
+    saveMyStation(store, { on, id: null }).then(setMyStation);
+  }, []);
+  const rememberStation = useCallback((id: string) => {
+    if (!myStation.on || myStation.id === id) return;
+    saveMyStation(store, { on: true, id }).then(setMyStation);
+  }, [myStation]);
+
   const value = useMemo<AppState>(
-    () => ({ draft, setDraft, addRow, history, saveHistory, removeAllHistory, recentStations, pushRecentStation, toast: setToastMsg }),
-    [draft, setDraft, addRow, history, saveHistory, removeAllHistory, recentStations, pushRecentStation],
+    () => ({ draft, setDraft, addRow, history, saveHistory, removeAllHistory, recentStations, pushRecentStation, myStation, setRememberStation, rememberStation, toast: setToastMsg }),
+    [draft, setDraft, addRow, history, saveHistory, removeAllHistory, recentStations, pushRecentStation, myStation, setRememberStation, rememberStation],
   );
   return (
     <Ctx.Provider value={value}>

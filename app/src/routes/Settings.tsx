@@ -1,13 +1,15 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Icon, type IconName } from '../components/Icon';
-import { PageHeader, TabBar } from '../components/ui';
+import { PageHeader, Switch, TabBar } from '../components/ui';
 import { graph } from '../data/graph';
+import { useApp } from '../state/AppState';
 import ossLicenses from '../legal/oss-licenses.json';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
 const VERSION = '0.1.0';
 
 export function Settings() {
+  const { myStation, setRememberStation } = useApp();
   const items: { to: string; icon: IconName; label: string }[] = [
     { to: '/settings/how', icon: 'calc', label: '계산 기준 안내' },
     { to: '/settings/sources', icon: 'doc', label: '데이터 출처' },
@@ -22,6 +24,15 @@ export function Settings() {
         <div>
           <p className="list-row__title">사잇 - 우리 사이를 잇다</p>
           <p className="list-row__meta">버전 {VERSION} · 데이터 v{graph.raw.version}{graph.raw.demo ? ' (데모)' : ''} · {graph.raw.builtAt}</p>
+        </div>
+      </section>
+      <section className="card" style={{ marginTop: 'var(--space-4)' }}>
+        <div className="toggle-row">
+          <div className="toggle-row__label">
+            <strong>내 출발역 기억하기</strong>
+            <span>{myStation.id ? `${graph.raw.stations[graph.stationById.get(myStation.id)!].name} · ` : ''}이 기기에만 저장해요. 끄면 바로 지워져요.</span>
+          </div>
+          <Switch label="내 출발역 기억하기" checked={myStation.on} onChange={setRememberStation} />
         </div>
       </section>
       <ul className="list card" style={{ marginTop: 'var(--space-4)' }}>
@@ -88,7 +99,7 @@ export function SettingsPage() {
           <h2>이용 통계</h2>
           <p>화면 보기·출발역 입력·결과 보기·결과 공유 행동이 일어났다는 기록만 토스 통계로 보내요. 토스가 정한 익명 키가 함께 전달되고, 입력한 내용은 넣지 않아요. 리뷰 요청 횟수와 시각은 이 기기에만 저장해요.</p>
           <h2>기기에 저장하는 정보</h2>
-          <p>최근 이용 기록(최대 20개)과 최근 고른 역(최대 8개)을 이 기기에만 저장해요. 이용 기록 화면에서 언제든 지울 수 있고, 앱을 지우면 함께 지워져요.</p>
+          <p>최근 이용 기록(최대 20개)과 최근 고른 역(최대 8개), 내 출발역 1개를 이 기기에만 저장해요. 내 출발역은 설정에서 끄면 바로 지워져요. 이용 기록 화면에서 언제든 지울 수 있고, 앱을 지우면 함께 지워져요.</p>
           <h2>공유 링크</h2>
           <p>공유 링크에는 모두의 출발역과 닉네임이 들어가요. 링크를 받은 사람은 누구나 볼 수 있으니 실명 대신 닉네임을 쓰고, 믿을 수 있는 사람에게만 보내 주세요.</p>
         </div>

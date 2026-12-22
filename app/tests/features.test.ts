@@ -4,7 +4,9 @@ import { decodePayload, encodePayload, extractQuery, nicknameError } from '../sr
 import { entryTarget } from '../src/features/share/entry';
 import { graph } from '../src/data/graph';
 import { searchStations } from '../src/features/station-search/search';
+import { draftFromPayload, newDraft, payloadFromDraft } from '../src/state/AppState';
 import { memoryStore } from '../src/storage/kv';
+import { loadMyStation, saveMyStation } from '../src/storage/my-station';
 import { addHistory, addRecentStation, HISTORY_MAX, loadHistory, RECENT_MAX } from '../src/storage/records';
 
 const ids = new Set(['S0001', 'S0002', 'S0003']);
@@ -87,5 +89,42 @@ describe('진입 링크', () => {
     expect(entryTarget('intoss://saeit/admin')).toBeNull();
     expect(entryTarget('intoss://saeit')).toBeNull();
     expect(entryTarget('https://evil.example/input')).toBeNull();
+  });
+});
+
+describe('내 출발역 기억', () => {
+  it('저장한 역을 다시 읽는다', async () => {
+    const kv = memoryStore();
+    expect(await loadMyStation(kv, ids)).toEqual({ on: true, id: null });
+    await saveMyStation(kv, { on: true, id: 'S0002' });
+    expect(await loadMyStation(kv, ids)).toEqual({ on: true, id: 'S0002' });
+  });
+  it('끄면 역을 지우고 꺼진 상태를 유지한다', async () => {
+    const kv = memoryStore();
+    await saveMyStation(kv, { on: true, id: 'S0002' });
+    expect(await saveMyStation(kv, { on: false, id: 'S0002' })).toEqual({ on: false, id: null });
+    expect(await loadMyStation(kv, ids)).toEqual({ on: false, id: null });
+  });
+  it('노선도에 없는 역·손상된 값은 쓰지 않는다', async () => {
+    const kv = memoryStore();
+    await saveMyStation(kv, { on: true, id: 'S9999' });
+    expect((await loadMyStation(kv, ids)).id).toBeNull();
+    await kv.set('saeit.myStation.v1', '{깨짐');
+    expect(await loadMyStation(kv, ids)).toEqual({ on: true, id: null });
+  });
+});
+
+describe('입력 초안의 내 줄', () => {
+  it('새 입력은 첫 줄이 나이고 기억한 역이 채워진다', () => {
+    const d = newDraft('S0002');
+    expect(d.participants.map((p) => [!!p.mine, p.stationId])).toEqual([[true, 'S0002'], [false, null]]);
+  });
+  it('받은 링크에 나를 더하면 마지막 줄만 나이고, 6명이면 더하지 않는다', () => {
+    const d = draftFromPayload({ v: 1, s: ['S0001', 'S0002'], n: ['민지', ''] }, true, 'S0003');
+    expect(d.participants.map((p) => [p.nickname, p.stationId, !!p.mine])).toEqual([['민지', 'S0001', false], ['', 'S0002', false], ['', 'S0003', true]]);
+    expect(draftFromPayload({ v: 1, s: Array(6).fill('S0001') }, true, 'S0003').participants).toHaveLength(6);
+  });
+  it('내 줄 표시는 공유 값에 들어가지 않는다', () => {
+    expect(encodePayload(payloadFromDraft(draftFromPayload({ v: 1, s: ['S0001'] }, true, 'S0002')))).toBe('v=1&s=S0001%2CS0002');
   });
 });
