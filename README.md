@@ -32,7 +32,7 @@
 | 앱인토스 콘솔 등록·검토·출시 | ✅ 출시됨(2026-10-30 16:37) | 노출 '출시' 단계. `docs/STORE_LISTING.md`, `docs/RELEASE_CHECKLIST.md` |
 | 번들 분할(앱·그래프·라이브러리) | 구현 | 가장 큰 파일 378 KB |
 | 인앱 광고(Phase 4) / 공유 세션(Phase 5) / 막차·배차·급행(Phase 6) | ❌ 미착수 | |
-| MCP 서버(역 이름 찾기·중간역 추천) | 자동 테스트 통과 | 로컬 Workers 환경에서 MCP Inspector 확인. **미배포**, PlayMCP 미등록, 실제 CPU 시간 미측정 — D-046 |
+| MCP 서버(역 이름 찾기·중간역 추천·약속 장소 비교) | 자동 테스트 통과 | 로컬 Workers 환경에서 MCP Inspector 확인. **미배포**, PlayMCP 미등록, 실제 CPU 시간 미측정 — D-046 |
 
 ## 실행
 요구: Node.js 24+
@@ -107,6 +107,7 @@ AI 비서가 사잇의 계산을 불러 쓰는 작은 서버(Cloudflare Workers,
 |---|---|
 | `find_station` | 역 이름 찾기(노선·역 ID 포함) |
 | `recommend_middle_station` | 출발역 2~6개로 중간역 최대 5곳. 같은 이름(신촌·양평)이나 비슷한 이름은 계산하지 않고 되묻는다 |
+| `compare_meeting_stations` | 이미 생각해 둔 약속 장소 2~5곳을 사람별 시간·환승, 최대·평균, 시간 차이, 공평 점수로 비교 |
 
 ```bash
 npm ci                 # 저장소 루트(비교 테스트가 앱의 react를 쓴다)
@@ -300,6 +301,15 @@ saeit/
 - `npm run typecheck` 통과, `npm test` → data-build 25개 + app **37개 테스트 통과**, `npm run build:ait --workspace app` → `saeit.ait` 생성
 - 상태: 구현 · 자동 테스트 통과 · 브라우저 확인(PC 크롬 360px, 가로 넘침·콘솔 오류 없음). **미확인**: 토스앱 실기기(공유 창, 받은 링크로 앱 열기)
 - 사용자가 할 일: 번들을 콘솔에 올려 휴대폰 QR로 확인한 뒤 검토 요청 여부 결정. 업로드·검토 요청은 하지 않음
+
+### 2026-12-23 — MCP 약속 장소 비교 도구 (미배포)
+- "강남이랑 홍대 중 어디가 공평해?"처럼 후보가 정해진 질문에 답하는 `compare_meeting_stations` 추가. 앱의 `evaluate` 결과에서 고른 역만 꺼내므로 계산을 새로 만들지 않음. 앱 코드는 바꾸지 않음
+- 주요 파일: `mcp/src/tools.ts`, `mcp/tests/server.test.ts`, `mcp/tests/same-as-app.test.ts`
+- 비교 테스트: 출발역 43가지에서 사람별 시간·환승, 최대·평균, 총 환승, 공평 점수, 순서가 앱과 같음
+- 프로토콜: 설치된 SDK가 `2025-03-26`·`2025-06-18`·`2025-11-25` 연결을 그대로 받아 버전을 고정하지 않음(기존 테스트와 로컬 Workers에서 확인)
+- 로컬 Workers에서 MCP Inspector로 도구 3개 확인. 정상, 없는 역, 같은 이름의 역, 역 1개, 역 7개를 실제 호출. 6명 × 5곳은 30회 왕복 중앙값 25ms, 최대 72ms. 답은 3,000자 미만
+- `npm run typecheck`·`npm run build` 통과, `npm test` → data-build 25개 + app 37개, `mcp` 31개 통과
+- **미확인**: 배포 환경 CPU 시간(무료 한도 10ms), PlayMCP 등록 화면과 심사 정책 원문
 
 ### 2026-12-22 — MCP 서버 (미배포)
 - `mcp/`에 도구 2개짜리 MCP 서버 추가(D-046). 앱 코드는 바꾸지 않음

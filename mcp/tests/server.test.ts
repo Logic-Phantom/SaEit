@@ -29,9 +29,9 @@ describe('프로토콜', () => {
     expect(result.protocolVersion).toBe(version);
   });
 
-  it('도구는 2개이고 PlayMCP 필수 항목을 갖춘다', async () => {
+  it('도구는 3개이고 PlayMCP 필수 항목을 갖춘다', async () => {
     const { result } = await rpc('tools/list', {});
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['find_station', 'recommend_middle_station']);
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['find_station', 'recommend_middle_station', 'compare_meeting_stations']);
     for (const t of result.tools) {
       expect(t.description).toContain('SaEit(사잇)');
       expect(t.description.length).toBeLessThanOrEqual(1024);
@@ -73,6 +73,35 @@ describe('중간역 추천', () => {
     const many = await middle(...Array(7).fill('강남'));
     expect(many.isError).toBe(true);
     expect(many.text).toContain('6개까지');
+  });
+});
+
+describe('약속 장소 비교', () => {
+  const compare = (stations: string[], places: string[]) => call('compare_meeting_stations', { stations, places });
+  it('정상: 표, 추정치 안내, 출처를 준다', async () => {
+    const r = await compare(['강남', '노원'], ['왕십리', '홍대입구']);
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('| 약속 장소 | 강남 | 노원 | 최대 |');
+    expect(r.text).toContain('표준 운행시간 기준 추정치');
+    expect(r.text).toContain('출처: 서울교통공사');
+  });
+  it('가장 큰 입력도 24,000자보다 훨씬 짧다', async () => {
+    const r = await compare(['강남', '노원', '사당', '잠실', '수원', '인천'], ['왕십리', '홍대입구', '서울역', '고속터미널', '종로3가']);
+    expect(r.text.match(/^\| .+분/gm)).toHaveLength(5);
+    expect(r.text.length).toBeLessThan(3000);
+  });
+  it('이름이 정해지지 않으면 어느 쪽인지 밝혀 되묻는다', async () => {
+    expect((await compare(['신촌', '강남'], ['왕십리', '홍대입구'])).text).toContain('출발역을 먼저 확인');
+    const { text } = await compare(['강남', '노원'], ['양평', '없는역이름']);
+    expect(text).toContain('약속 장소 역을 먼저 확인');
+    expect(text).toContain('역을 찾지 못했어요');
+    expect(text).not.toContain('**약속 장소 비교**');
+  });
+  it('개수가 맞지 않거나 같은 역이면 계산하지 않는다', async () => {
+    expect((await compare(['강남'], ['왕십리', '홍대입구'])).isError).toBe(true);
+    expect((await compare(['강남', '노원'], ['왕십리'])).text).toContain('2개 이상');
+    expect((await compare(['강남', '노원'], Array(6).fill('왕십리'))).text).toContain('5개까지');
+    expect((await compare(['강남', '노원'], ['왕십리', '왕십리역'])).text).toContain('서로 다른 역');
   });
 });
 
