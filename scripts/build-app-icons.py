@@ -5,6 +5,7 @@
 #   assets/brand/console-icon-600.png   앱인토스 콘솔 업로드용 정사각(600×600, 모서리까지 꽉 참)
 #   app/public/brand/logo.png           앱 안 브랜드 마크(512, 둥근 사각 밖은 투명)
 #   app/public/brand/og-image.png       공유 미리보기 이미지(1200×630, 흰 배경 중앙에 아이콘)
+#   assets/brand/og-share.png           토스 공유 링크용(1200×600, 앱 번들에는 넣지 않음)
 #   app/public/favicon.png              브라우저 탭(64)
 from pathlib import Path
 
@@ -52,6 +53,8 @@ def main() -> None:
     icon = full.resize((420, 420), Image.LANCZOS)
     og.paste(icon, ((1200 - 420) // 2, (630 - 420) // 2))
     og.save(out_brand / 'og-image.png', optimize=True)
+    # Toss share cards use 1200x600 (Share.createLink ogImageUrl). Not bundled: the app links to the copy on GitHub.
+    og.crop((0, 15, 1200, 615)).save(ROOT / 'assets' / 'brand' / 'og-share.png', optimize=True)
 
     # 6. Wordmark: only the gradient letters, transparent elsewhere (home hero like the UI reference).
     #    Letter pixels are saturated; the icon background is near-white/pastel, so alpha = channel spread.

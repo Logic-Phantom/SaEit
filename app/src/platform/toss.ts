@@ -25,12 +25,22 @@ export async function initialSchemeUrl(): Promise<string | null> {
   }
 }
 
-/** 결과 공유 링크. 토스: Share.createLink(intoss://), 브라우저: 현재 주소 기준 해시 링크. */
-export async function createResultLink(query: string, ogImageUrl?: string): Promise<string> {
-  if (isInToss()) {
-    const { Share } = await sdk();
-    return Share.createLink({ path: `intoss://${APP_NAME}/result?${query}`, ogImageUrl });
+/** 공유 카드 그림(1200×600). 앱 번들 안 파일은 https 주소가 없어 공개 저장소에 있는 파일을 쓴다. */
+export const OG_IMAGE_URL = 'https://raw.githubusercontent.com/Logic-Phantom/SaEit/main/assets/brand/og-share.png';
+
+/** 토스 공유 링크. 그림 때문에 링크를 못 만들면 그림 없이 한 번 더 만든다(토스가 앱 그림을 대신 보여 준다). */
+async function tossLink(path: string): Promise<string> {
+  const { Share } = await sdk();
+  try {
+    return await Share.createLink({ path, ogImageUrl: OG_IMAGE_URL });
+  } catch {
+    return Share.createLink({ path });
   }
+}
+
+/** 결과 공유 링크. 토스: Share.createLink(intoss://), 브라우저: 현재 주소 기준 해시 링크. */
+export async function createResultLink(query: string): Promise<string> {
+  if (isInToss()) return tossLink(`intoss://${APP_NAME}/result?${query}`);
   return `${location.origin}${location.pathname}#/result?${query}`;
 }
 

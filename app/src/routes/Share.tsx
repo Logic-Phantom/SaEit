@@ -10,8 +10,6 @@ import { copyText, createResultLink } from '../platform/toss';
 import { useApp } from '../state/AppState';
 
 const asset = (p: string) => `${import.meta.env.BASE_URL}${p}`;
-// 공유 미리보기 이미지는 https로 호스팅해야 한다(Phase 3: GitHub Pages). 정해지기 전에는 넘기지 않는다 → 토스가 앱 이미지·이름을 자동 표시.
-const OG_IMAGE_URL: string | undefined = undefined;
 
 export function ShareScreen() {
   const r = useResult();
@@ -24,7 +22,7 @@ export function ShareScreen() {
   useEffect(() => {
     if (!query) return;
     let alive = true;
-    createResultLink(query, OG_IMAGE_URL)
+    createResultLink(query)
       .then((l) => alive && setLink(l))
       .catch(() => alive && setFailed(true));
     return () => { alive = false; };
