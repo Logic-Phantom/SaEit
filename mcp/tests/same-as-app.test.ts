@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { graph, stationName } from '../../app/src/data/graph';
 import { RESULT_LIMIT as APP_LIMIT, useResult, type ResultState } from '../../app/src/features/results/useResult';
 import { minutes } from '../../app/src/lib/format';
-import { middleStationAnswer, RESULT_LIMIT } from '../src/tools';
+import { compareStationsAnswer, middleStationAnswer, RESULT_LIMIT } from '../src/tools';
 
 function appResult(query: string): ResultState {
   let out: ResultState | null = null;
@@ -45,4 +45,18 @@ describe('앱과 같은 결과', () => {
       }
     });
   }
+
+  it(`약속 장소 비교: 앱 추천 역을 넣으면 시간·환승·공평 점수와 순서가 같다(${cases.length}가지)`, () => {
+    for (const s of cases) {
+      const app = appResult(`v=1&s=${s.join(',')}&m=all`);
+      // 넣는 순서를 뒤집어도 앱의 순서로 나와야 한다
+      const { text } = compareStationsAnswer(s, app.results.map((r) => graph.raw.stations[r.stationIdx].id).reverse());
+      const got = [...text.matchAll(/^\| (.+?)(?: \(추정 포함\))? \| (\d.+?) \| (\d+)분 \| (\d+)분 \| \d+분 \| (\d+)회 \| (\d+) \|$/gm)].map((m) => ({
+        name: m[1], per: [...m[2].matchAll(/(\d+)분·환승 (\d+)회/g)].map((p) => [+p[1], +p[2]]), max: +m[3], avg: +m[4], transfers: +m[5], fairness: +m[6],
+      }));
+      expect(got, s.join(',')).toEqual(app.results.map((r) => ({
+        name: stationName(r.stationIdx), per: r.per.map((p) => [minutes(p.sec), p.transfers]), max: minutes(r.maxSec), avg: minutes(r.avgSec), transfers: r.totalTransfers, fairness: r.fairness,
+      })));
+    }
+  });
 });
